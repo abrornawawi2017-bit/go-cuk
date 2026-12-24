@@ -1,0 +1,435 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Go-Cuk - Go Cukur Pangkas Rambut Berbasis Lokasi</title>
+    
+    <!-- Tailwind CSS Gratis (CDN) -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Leaflet CSS & JS Gratis (OpenStreetMap) -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    
+    <!-- Leaflet Routing Machine Gratis (Rute & Jarak) -->
+    <link rel="stylesheet" href="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.css" />
+    <script src="https://unpkg.com/leaflet-routing-machine@3.2.12/dist/leaflet-routing-machine.js"></script>
+
+    <style>
+        #map { height: 400px; width: 100%; border-radius: 0.75rem; z-index: 1; }
+        .leaflet-routing-container { display: none; }
+    </style>
+</head>
+<body class="bg-slate-50 text-slate-800 font-sans flex flex-col min-h-screen">
+
+    <!-- Navbar Hijau & Putih -->
+    <nav class="bg-emerald-600 text-white shadow-md sticky top-0 z-50">
+        <div class="max-w-6xl mx-auto px-4 py-4 flex justify-between items-center">
+            <div class="flex items-center space-x-2">
+                <span class="bg-white text-emerald-600 p-1.5 rounded-lg text-xl shadow-sm">✂️</span>
+                <div>
+                    <h1 class="text-2xl font-extrabold tracking-tight leading-none">Go-Cuk</h1>
+                    <p class="text-[11px] text-emerald-100">Cukur Praktis & Presisi</p>
+                </div>
+            </div>
+            <span class="text-xs bg-white text-emerald-700 font-semibold px-3 py-1.5 rounded-full shadow-sm">
+                Berbasis Maps
+            </span>
+        </div>
+    </nav>
+
+    <main class="max-w-6xl mx-auto px-4 py-8 space-y-10 flex-grow w-full">
+
+        <!-- BAGIAN 1: PILIH MODEL POTONGAN RAMBUT & UPLOAD CUSTOM -->
+        <section>
+            <div class="mb-6">
+                <h2 class="text-2xl font-bold text-emerald-900">1. Pilih Model Potongan Rambut</h2>
+                <p class="text-slate-500 text-sm">Pilih dari katalog di bawah ini atau unggah foto referensi model rambut Anda sendiri.</p>
+            </div>
+
+            <!-- Grid Katalog Rambut -->
+            <div id="hairstyle-list" class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6 mb-8">
+                <!-- Kartu model rambut diisi otomatis oleh JavaScript -->
+            </div>
+
+            <!-- Fitur Upload Foto Model Rambut Sendiri -->
+            <div id="custom-upload-box" class="bg-white p-6 rounded-2xl border-2 border-dashed border-emerald-400 shadow-sm transition">
+                <div class="flex flex-col md:flex-row items-center gap-6">
+                    <div class="flex-1 space-y-3 w-full">
+                        <div class="flex items-center gap-2">
+                            <span class="bg-emerald-100 text-emerald-700 text-xs font-bold px-2.5 py-1 rounded-md">CUSTOM MODEL</span>
+                            <h3 class="text-lg font-bold text-emerald-900">Punya Contoh Potongan Sendiri?</h3>
+                        </div>
+                        <p class="text-sm text-slate-600">Unggah foto gaya rambut yang Anda inginkan dari galeri HP/komputer Anda (Tarif flat: <b>Rp 35.000</b>).</p>
+                        
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-1">
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 mb-1">Nama Model / Catatan Potongan</label>
+                                <input type="text" id="custom-model-name" placeholder="Misal: Comma Hair / Taper Fade" 
+                                       oninput="updateCustomModel()"
+                                       class="w-full bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:border-emerald-600">
+                            </div>
+                            <div>
+                                <label class="block text-xs font-semibold text-slate-600 mb-1">Pilih File Gambar (JPG/PNG)</label>
+                                <input type="file" id="custom-model-file" accept="image/*" onchange="previewCustomImage(event)"
+                                       class="w-full text-sm text-slate-600 file:mr-3 file:py-2 file:px-4 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-emerald-600 file:text-white hover:file:bg-emerald-700 cursor-pointer">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Preview Gambar Upload -->
+                    <div id="custom-preview-container" class="hidden w-full md:w-44 h-44 rounded-xl overflow-hidden border-2 border-emerald-500 shadow-md relative shrink-0 bg-slate-100">
+                        <img id="custom-preview-img" src="" alt="Preview Model" class="w-full h-full object-cover">
+                        <span class="absolute bottom-0 inset-x-0 bg-emerald-600/90 text-white text-[10px] text-center py-1 font-semibold">
+                            Terpilih ✓
+                        </span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- BAGIAN 2: PETA LOKASI PEMESAN & TUKANG CUKUR -->
+        <section class="bg-white p-6 rounded-2xl border border-emerald-100 shadow-md">
+            <div class="flex flex-col md:flex-row md:justify-between md:items-center mb-4 gap-4">
+                <div>
+                    <h2 class="text-2xl font-bold text-emerald-900">2. Pilih Tukang Cukur & Lokasi</h2>
+                    <p class="text-slate-500 text-sm">Aktifkan GPS untuk mendeteksi titik lokasi Anda dan melihat rute ke tukang cukur.</p>
+                </div>
+                <button onclick="deteksiLokasiSaya()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold px-4 py-2.5 rounded-xl transition flex items-center gap-2 w-fit shadow-sm">
+                    <span>📍</span> Deteksi Lokasi Saya
+                </button>
+            </div>
+
+            <!-- Kontainer Peta OpenStreetMap -->
+            <div id="map" class="border-2 border-emerald-200 mb-6 shadow-inner"></div>
+
+            <!-- Daftar Tukang Cukur Terdekat -->
+            <div class="grid grid-cols-1 md:grid-cols-3 gap-4" id="barber-list">
+                <!-- Diisi otomatis oleh JavaScript -->
+            </div>
+        </section>
+
+        <!-- BAGIAN 3: RINGKASAN PESANAN & KONFIRMASI -->
+        <section class="bg-white p-6 rounded-2xl border-2 border-emerald-500 shadow-lg">
+            <h2 class="text-2xl font-bold text-emerald-900 mb-4">3. Ringkasan Pemesanan Go-Cuk</h2>
+            
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <div class="space-y-3 bg-emerald-50/70 p-5 rounded-xl border border-emerald-200">
+                    <div>
+                        <p class="text-xs font-semibold uppercase tracking-wider text-emerald-700">Model Rambut Dipilih</p>
+                        <p id="summary-hairstyle" class="text-lg font-bold text-slate-900">- Belum dipilih -</p>
+                    </div>
+                    
+                    <div class="pt-2 border-t border-emerald-200/70">
+                        <p class="text-xs font-semibold uppercase tracking-wider text-emerald-700">Tukang Cukur Dipilih</p>
+                        <p id="summary-barber" class="text-lg font-bold text-slate-900">- Belum dipilih -</p>
+                    </div>
+
+                    <div class="pt-2 border-t border-emerald-200/70">
+                        <p class="text-xs font-semibold uppercase tracking-wider text-emerald-700">Estimasi Jarak & Total Biaya</p>
+                        <p id="summary-total" class="text-xl font-extrabold text-emerald-600">Rp 0</p>
+                    </div>
+                </div>
+
+                <div class="space-y-4">
+                    <div>
+                        <label class="block text-sm font-semibold text-slate-700 mb-1">Nama Pemesan</label>
+                        <input type="text" id="customer-name" placeholder="Masukkan nama lengkap Anda" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-2.5 text-slate-800 focus:outline-none focus:border-emerald-600">
+                    </div>
+                    <div>
+                        <label class="block text-sm font-semibold text-slate-700 mb-1">Jenis Layanan</label>
+                        <select id="service-type" onchange="hitungTotal()" class="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-2.5 text-slate-800 focus:outline-none focus:border-emerald-600">
+                            <option value="home">Panggil ke Rumah (Home Service + Rp 2.000/km)</option>
+                            <option value="shop">Datang ke Tempat Cukur (Walk-in)</option>
+                        </select>
+                    </div>
+                    <button onclick="kirimPesananWhatsApp()" class="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-bold py-3.5 rounded-xl transition shadow-md flex justify-center items-center gap-2">
+                        <span>📲</span> Pesan Sekarang via WhatsApp
+                    </button>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Footer Pembuat Aplikasi -->
+    <footer class="bg-emerald-900 text-emerald-100 py-6 mt-12 border-t border-emerald-800">
+        <div class="max-w-6xl mx-auto px-4 flex flex-col sm:flex-row justify-between items-center text-sm gap-2">
+            <p class="font-bold text-white">✂️ Go-Cuk — Layanan Pangkas Rambut Berbasis Maps</p>
+            <p>Dikembangkan oleh <span class="font-bold text-white underline decoration-emerald-400">Abror</span> &copy; 2026</p>
+        </div>
+    </footer>
+
+    <script>
+        // 1. DATA KATALOG MODEL RAMBUT
+        const daftarModelRambut = [
+            {
+                id: 1,
+                nama: "Low Fade Textured",
+                deskripsi: "Gradasi tipis di bagian bawah dengan tekstur alami di atas.",
+                harga: 35000,
+                gambar: "https://images.unsplash.com/photo-1621605815971-fbc98d665033?auto=format&fit=crop&w=600&q=80"
+            },
+            {
+                id: 2,
+                nama: "Classic Pompadour",
+                deskripsi: "Tampilan rapi bervolume di bagian depan, cocok untuk acara formal.",
+                harga: 40000,
+                gambar: "https://images.unsplash.com/photo-1599351431202-1e0f0137899a?auto=format&fit=crop&w=600&q=80"
+            },
+            {
+                id: 3,
+                nama: "French Crop",
+                deskripsi: "Potongan pendek praktis dengan poni rata di bagian depan.",
+                harga: 35000,
+                gambar: "https://images.unsplash.com/photo-1503951914875-452162b0f3f1?auto=format&fit=crop&w=600&q=80"
+            },
+            {
+                id: 4,
+                nama: "Buzz Cut Fade",
+                deskripsi: "Potongan cepak super bersih dengan gradasi samping presisi.",
+                harga: 30000,
+                gambar: "https://images.unsplash.com/photo-1605497788044-5a32c7078486?auto=format&fit=crop&w=600&q=80"
+            },
+            {
+                id: 5,
+                nama: "Modern Mullet",
+                deskripsi: "Bagian samping tipis dengan bagian belakang dibiarkan memanjang.",
+                harga: 45000,
+                gambar: "https://images.unsplash.com/photo-1519085360753-af0119f7cbe7?auto=format&fit=crop&w=600&q=80"
+            },
+            {
+                id: 6,
+                nama: "Two Block Korean",
+                deskripsi: "Potongan rapi bagian bawah dengan lapisan atas lembut bergaya Korea.",
+                harga: 40000,
+                gambar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=600&q=80"
+            }
+        ];
+
+        // 2. DATA TUKANG CUKUR & KOORDINAT GPS
+        const daftarTukangCukur = [
+            {
+                id: 101,
+                nama: "Go-Cuk Studio Utam",
+                noWa: "6282252961546",
+                lat: -2.159221,
+                lng: 112.385502,
+                rating: "4.9"
+            }
+        ];
+
+        let modelTerpilih = null;
+        let barberTerpilih = null;
+        let lokasiUser = { lat: -6.201500, lng: 106.818000 };
+        let jarakKm = 0;
+        let isCustomModel = false;
+        let customImageName = "";
+
+        // 3. INISIALISASI PETA OPENSTREETMAP
+        const map = L.map('map').setView([lokasiUser.lat, lokasiUser.lng], 14);
+        L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+            attribution: '© OpenStreetMap | Go-Cuk by Abror'
+        }).addTo(map);
+
+        let userMarker = L.marker([lokasiUser.lat, lokasiUser.lng], { draggable: true }).addTo(map)
+            .bindPopup("<b>Lokasi Pemesan</b><br>Geser pin ini untuk menyesuaikan titik rumah.").openPopup();
+
+        let routingControl = null;
+
+        userMarker.on('dragend', function() {
+            const pos = userMarker.getLatLng();
+            lokasiUser = { lat: pos.lat, lng: pos.lng };
+            if (barberTerpilih) gambarRute(barberTerpilih);
+        });
+
+        daftarTukangCukur.forEach(barber => {
+            const barberIcon = L.divIcon({
+                html: '<div style="font-size: 26px;">💈</div>',
+                className: 'bg-transparent',
+                iconSize: [30, 30]
+            });
+
+            L.marker([barber.lat, barber.lng], { icon: barberIcon })
+                .addTo(map)
+                .bindPopup(`<b>${barber.nama}</b><br>Rating: ⭐ ${barber.rating}`);
+        });
+
+        // 4. RENDER KATALOG & TUKANG CUKUR
+        function renderKatalog() {
+            const container = document.getElementById('hairstyle-list');
+            container.innerHTML = daftarModelRambut.map(item => `
+                <div onclick="pilihModel(${item.id})" id="card-model-${item.id}" 
+                     class="cursor-pointer bg-white rounded-2xl overflow-hidden border-2 border-slate-200 hover:border-emerald-500 shadow-sm transition group">
+                    <div class="h-56 overflow-hidden bg-slate-100">
+                        <img src="${item.gambar}" alt="${item.nama}" class="w-full h-full object-cover group-hover:scale-105 transition duration-300">
+                    </div>
+                    <div class="p-4">
+                        <div class="flex justify-between items-center mb-1">
+                            <h3 class="font-bold text-lg text-slate-900">${item.nama}</h3>
+                            <span class="text-emerald-700 bg-emerald-50 px-2.5 py-0.5 rounded-full text-sm font-bold">Rp ${item.harga.toLocaleString('id-ID')}</span>
+                        </div>
+                        <p class="text-slate-500 text-xs leading-relaxed">${item.deskripsi}</p>
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        function renderBarber() {
+            const container = document.getElementById('barber-list');
+            container.innerHTML = daftarTukangCukur.map(b => `
+                <div onclick="pilihBarber(${b.id})" id="card-barber-${b.id}"
+                     class="cursor-pointer bg-slate-50 p-4 rounded-xl border-2 border-slate-200 hover:border-emerald-500 transition">
+                    <div class="flex justify-between items-center">
+                        <h4 class="font-bold text-slate-900">💈 ${b.nama}</h4>
+                        <span class="text-xs bg-emerald-100 text-emerald-800 font-semibold px-2.5 py-1 rounded-full">⭐ ${b.rating}</span>
+                    </div>
+                    <p class="text-xs text-slate-500 mt-2">Klik untuk pilih & hitung jarak rute</p>
+                </div>
+            `).join('');
+        }
+
+        // 5. LOGIKA PILIH KATALOG & UPLOAD FOTO SENDIRI
+        function resetHighlightModel() {
+            daftarModelRambut.forEach(m => {
+                document.getElementById(`card-model-${m.id}`).classList.remove('border-emerald-600', 'bg-emerald-50/50', 'ring-2', 'ring-emerald-500');
+            });
+            document.getElementById('custom-upload-box').classList.remove('bg-emerald-50/60', 'border-emerald-600', 'ring-2', 'ring-emerald-500');
+        }
+
+        function pilihModel(id) {
+            isCustomModel = false;
+            modelTerpilih = daftarModelRambut.find(m => m.id === id);
+            
+            resetHighlightModel();
+            document.getElementById(`card-model-${id}`).classList.add('border-emerald-600', 'bg-emerald-50/50', 'ring-2', 'ring-emerald-500');
+
+            document.getElementById('summary-hairstyle').innerText = `${modelTerpilih.nama} (Rp ${modelTerpilih.harga.toLocaleString('id-ID')})`;
+            hitungTotal();
+        }
+
+        function previewCustomImage(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+
+            customImageName = file.name;
+            const reader = new FileReader();
+            reader.onload = function(e) {
+                document.getElementById('custom-preview-img').src = e.target.result;
+                document.getElementById('custom-preview-container').classList.remove('hidden');
+                aktifkanCustomModel();
+            };
+            reader.readAsDataURL(file);
+        }
+
+        function updateCustomModel() {
+            if (isCustomModel || document.getElementById('custom-model-file').files.length > 0) {
+                aktifkanCustomModel();
+            }
+        }
+
+        function aktifkanCustomModel() {
+            isCustomModel = true;
+            const namaInput = document.getElementById('custom-model-name').value.trim();
+            const namaPotongan = namaInput ? namaInput : `Foto Custom (${customImageName || 'Referensi Sendiri'})`;
+
+            modelTerpilih = {
+                id: 'custom',
+                nama: `Custom: ${namaPotongan}`,
+                harga: 40000
+            };
+
+            resetHighlightModel();
+            document.getElementById('custom-upload-box').classList.add('bg-emerald-50/60', 'border-emerald-600', 'ring-2', 'ring-emerald-500');
+
+            document.getElementById('summary-hairstyle').innerText = `${modelTerpilih.nama} (Rp ${modelTerpilih.harga.toLocaleString('id-ID')})`;
+            hitungTotal();
+        }
+
+        // 6. LOGIKA PETA, RUTE & WHATSAPP
+        function pilihBarber(id) {
+            barberTerpilih = daftarTukangCukur.find(b => b.id === id);
+
+            daftarTukangCukur.forEach(b => {
+                document.getElementById(`card-barber-${b.id}`).classList.remove('border-emerald-600', 'bg-emerald-50');
+            });
+            document.getElementById(`card-barber-${id}`).classList.add('border-emerald-600', 'bg-emerald-50');
+
+            document.getElementById('summary-barber').innerText = barberTerpilih.nama;
+            gambarRute(barberTerpilih);
+        }
+
+        function deteksiLokasiSaya() {
+            if (navigator.geolocation) {
+                navigator.geolocation.getCurrentPosition(pos => {
+                    lokasiUser = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+                    map.setView([lokasiUser.lat, lokasiUser.lng], 15);
+                    userMarker.setLatLng([lokasiUser.lat, lokasiUser.lng]).openPopup();
+                    if (barberTerpilih) gambarRute(barberTerpilih);
+                }, () => {
+                    alert("Gagal mengakses GPS. Pastikan izin lokasi aktif, atau geser pin biru di peta secara manual.");
+                });
+            }
+        }
+
+        function gambarRute(barber) {
+            if (routingControl) {
+                map.removeControl(routingControl);
+            }
+
+            routingControl = L.Routing.control({
+                waypoints: [
+                    L.latLng(lokasiUser.lat, lokasiUser.lng),
+                    L.latLng(barber.lat, barber.lng)
+                ],
+                routeWhileDragging: false,
+                addWaypoints: false,
+                lineOptions: {
+                    styles: [{ color: '#059669', weight: 5 }]
+                },
+                createMarker: function() { return null; }
+            }).on('routesfound', function(e) {
+                const summary = e.routes[0].summary;
+                jarakKm = (summary.totalDistance / 1000).toFixed(1);
+                hitungTotal();
+            }).addTo(map);
+        }
+
+        function hitungTotal() {
+            if (!modelTerpilih) return;
+            const tipe = document.getElementById('service-type').value;
+            const ongkosJalan = (tipe === 'home' && barberTerpilih) ? Math.round(jarakKm * 2000) : 0;
+            const total = modelTerpilih.harga + ongkosJalan;
+
+            let infoJarak = barberTerpilih ? `Jarak: ${jarakKm} km | ` : '';
+            document.getElementById('summary-total').innerText = `${infoJarak}Total: Rp ${total.toLocaleString('id-ID')}`;
+        }
+
+        function kirimPesananWhatsApp() {
+            const nama = document.getElementById('customer-name').value.trim();
+            if (!nama || !modelTerpilih || !barberTerpilih) {
+                alert("Harap pilih/unggah model rambut, pilih tukang cukur, dan isi nama Anda terlebih dahulu!");
+                return;
+            }
+
+            const tipe = document.getElementById('service-type').value === 'home' ? 'Panggil ke Rumah' : 'Datang ke Tempat';
+            const linkMaps = `https://www.openstreetmap.org/?mlat=${lokasiUser.lat}&mlon=${lokasiUser.lng}#map=17/${lokasiUser.lat}/${lokasiUser.lng}`;
+            const catatanFoto = isCustomModel ? `%0A📸 *Catatan:* Pemesan mengunggah foto referensi sendiri (akan dikirimkan di chat ini).` : '';
+            
+            const pesan = `Halo *${barberTerpilih.nama}*, saya ingin pesan layanan *Go-Cuk*:%0A%0A` +
+                          `👤 *Nama:* ${nama}%0A` +
+                          `✂️ *Model:* ${modelTerpilih.nama}%0A` +
+                          `🛵 *Layanan:* ${tipe}%0A` +
+                          `📏 *Jarak:* ${jarakKm} km%0A` +
+                          `💰 *${document.getElementById('summary-total').innerText}*%0A` +
+                          `📍 *Titik Lokasi:* ${linkMaps}${catatanFoto}`;
+
+            window.open(`https://wa.me/${barberTerpilih.noWa}?text=${pesan}`, '_blank');
+        }
+
+        renderKatalog();
+        renderBarber();
+    </script>
+</body>
+</html>
